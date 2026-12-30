@@ -1433,22 +1433,68 @@
             }
         }
 
-     function aiMakeMove() {
+     async function aiMakeMove() {
             if (state.isGameOver) return;
-            let candidates = (DICT_BY_LETTER[state.requiredLetter] || []).filter(w => !state.usedWords.has(w));
-            if (candidates.length === 0) {
-                candidates = DICT_BY_LETTER[state.requiredLetter] || [];
-            }
-            if (candidates.length === 0) {
-                endGame('Máy đã cạn từ! Bạn chiến thắng xuất sắc!', '🎉');
+            const reqLetter = state.requiredLetter;
+            let candidates = (DICT_BY_LETTER[reqLetter] || []).filter(w => !state.usedWords.has(w));
+
+            // 1. Còn từ trong từ điển offline thì dùng ngay cho nhanh
+            if (candidates.length > 0) {
+                const tricky = new Set(['x', 'z', 'q', 'j', 'v', 'k', 'w', 'y']);
+                const hardW = candidates.filter(w => tricky.has(w[w.length - 1]) || w.length >= 6);
+                const pool = hardW.length ? hardW : candidates;
+                const chosen = pool[Math.floor(Math.random() * pool.length)];
+                acceptWord(OFFLINE_DICT.get(chosen), 'ai');
                 return;
             }
-            const tricky = new Set(['x', 'z', 'q', 'j', 'v', 'k', 'w', 'y']);
-            const hardW = candidates.filter(w => tricky.has(w[w.length - 1]) || w.length >= 6);
-            const pool = hardW.length ? hardW : candidates;
-            const chosen = pool[Math.floor(Math.random() * pool.length)];
 
-            acceptWord(OFFLINE_DICT.get(chosen), 'ai');
+            // 2. Hết từ offline thì gọi Datamuse API (lấy tối đa 1.000 từ/chữ cái)
+            try {
+                const res = await fetch(`https://api.datamuse.com/words?sp=${reqLetter}*&max=1000`);
+                const data = await res.json();
+                if (state.isGameOver || state.requiredLetter !== reqLetter) return;
+
+                const apiWords = data
+                    .map(item => item.word.toLowerCase())
+                    .filter(w => /^[a-z]{3,}$/.test(w) && w.startsWith(reqLetter) && !state.usedWords.has(w));
+
+                if (apiWords.length === 0) {
+                    endGame('Máy đã cạn từ! Bạn chiến thắng xuất sắc!', '🎉');
+                    return;
+                }
+
+                const chosen = apiWords[Math.floor(Math.random() * apiWords.length)];
+
+                // Tra từ loại, phiên âm và dịch nghĩa tiếng Việt
+                let pos = 'n', ipa = '', vi = chosen;
+                try {
+                    const [dictRes, transRes] = await Promise.all([
+                        fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${chosen}`),
+                        fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(chosen)}&langpair=en|vi`)
+                    ]);
+                    if (dictRes.ok) {
+                        const d = await dictRes.json();
+                        const entry = d[0];
+                        ipa = entry?.phonetic || entry?.phonetics?.find(p => p.text)?.text || '';
+                        const rawPos = entry?.meanings?.[0]?.partOfSpeech || '';
+                        if (rawPos.includes('verb')) pos = 'v';
+                        else if (rawPos.includes('adjective')) pos = 'adj';
+                        else if (rawPos.includes('adverb')) pos = 'adv';
+                        else if (rawPos.includes('noun')) pos = 'n';
+                        else pos = 'other';
+                    }
+                    if (transRes.ok) {
+                        const t = await transRes.json();
+                        vi = t?.responseData?.translatedText || chosen;
+                    }
+                } catch (e) {}
+
+                if (state.isGameOver || state.requiredLetter !== reqLetter) return;
+                acceptWord({ word: chosen, pos, ipa, vi }, 'ai');
+            } catch (err) {
+                if (state.isGameOver || state.requiredLetter !== reqLetter) return;
+                endGame('Máy đã cạn từ! Bạn chiến thắng xuất sắc!', '🎉');
+            }
         }
 
         function useHint() {
