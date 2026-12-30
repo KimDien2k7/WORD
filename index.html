@@ -1386,10 +1386,16 @@
                 state.streak++;
                 const points = 10 + Math.max(0, wordObj.word.length - 3) * 2 + Math.min(state.streak, 10);
                 state.score += points;
-                if (state.score > state.highScore) {
+             if (state.score > state.highScore) {
                     state.highScore = state.score;
                     localStorage.setItem('wc_highScore', String(state.highScore));
                 }
+                if (state.mode === 'ai' && state.score >= 10000) {
+                    updateStatsUI();
+                    endGame('Chúc mừng! Bạn đã đạt mốc 10.000 điểm và chiến thắng!', '🏆');
+                    return;
+                }   
+                
                 setFeedback(`Chính xác! +${points} điểm`, 'success');
             } else {
                 sound.playAI();
@@ -1427,27 +1433,20 @@
             }
         }
 
-        function aiMakeMove() {
+     function aiMakeMove() {
             if (state.isGameOver) return;
-            const candidates = (DICT_BY_LETTER[state.requiredLetter] || []).filter(w => !state.usedWords.has(w));
+            let candidates = (DICT_BY_LETTER[state.requiredLetter] || []).filter(w => !state.usedWords.has(w));
+            if (candidates.length === 0) {
+                candidates = DICT_BY_LETTER[state.requiredLetter] || [];
+            }
             if (candidates.length === 0) {
                 endGame('Máy đã cạn từ! Bạn chiến thắng xuất sắc!', '🎉');
                 return;
             }
-
-            let chosen = '';
-            if (state.difficulty === 'easy') {
-                const shortW = candidates.filter(w => w.length <= 5);
-                const pool = shortW.length ? shortW : candidates;
-                chosen = pool[Math.floor(Math.random() * pool.length)];
-            } else if (state.difficulty === 'medium') {
-                chosen = candidates[Math.floor(Math.random() * candidates.length)];
-            } else {
-                const tricky = new Set(['x', 'y', 'z', 'k', 'w', 'q', 'j', 'v']);
-                const hardW = candidates.filter(w => tricky.has(w[w.length - 1]) || w.length >= 6);
-                const pool = hardW.length ? hardW : candidates;
-                chosen = pool[Math.floor(Math.random() * pool.length)];
-            }
+            const tricky = new Set(['x', 'z', 'q', 'j', 'v', 'k', 'w', 'y']);
+            const hardW = candidates.filter(w => tricky.has(w[w.length - 1]) || w.length >= 6);
+            const pool = hardW.length ? hardW : candidates;
+            const chosen = pool[Math.floor(Math.random() * pool.length)];
 
             acceptWord(OFFLINE_DICT.get(chosen), 'ai');
         }
