@@ -454,8 +454,9 @@
     <!-- ================================================================
          MODAL KẾT THÚC VÁN CHƠI (GAME OVER)
          ================================================================ -->
-    <div id="gameOverModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
-        <div class="glass-card rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl border border-slate-600/50 animate-pop">
+ <div id="gameOverModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+        <div class="glass-card rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl border border-slate-600/50 animate-pop relative">
+            <button onclick="document.getElementById('gameOverModal').classList.add('hidden'); document.getElementById('gameOverModal').classList.remove('flex');" class="absolute top-3 right-4 text-slate-400 hover:text-white text-2xl leading-none cursor-pointer" aria-label="Đóng">×</button>
             <div id="gameOverEmoji" class="text-5xl mb-2">🏁</div>
             <h2 id="gameOverTitle" class="text-xl font-black text-white mb-1">Kết thúc ván chơi!</h2>
             <p id="gameOverReason" class="text-xs text-slate-300 mb-5">Hết thời gian suy nghĩ.</p>
