@@ -1327,6 +1327,12 @@
                 setFeedback('Từ phải có ít nhất 2 chữ cái.', 'error');
                 return;
             }
+            if (raw.length > 15) {
+                sound.playWrong();
+                shakeInput();
+                setFeedback('Từ quá dài! Chỉ được nhập tối đa 15 chữ cái.', 'error');
+                return;
+            }
             if (raw[0] !== state.requiredLetter) {
                 sound.playWrong();
                 shakeInput();
@@ -1541,7 +1547,7 @@ const TRANS_CACHE_KEY = 'wordchain_gg_trans_cache_v1';
 
                 const apiWords = data
                     .map(item => item.word.toLowerCase())
-                    .filter(w => /^[a-z]{3,}$/.test(w) && w.startsWith(reqLetter) && !state.usedWords.has(w));
+                    .filter(w => /^[a-z]{3,15}$/.test(w) && w.startsWith(reqLetter) && !state.usedWords.has(w));
 
                 if (apiWords.length === 0) {
                     endGame('Máy đã cạn từ! Bạn chiến thắng xuất sắc!', '🎉');
