@@ -1049,22 +1049,49 @@
          */
         async function lookupWordOnline(word) {
             try {
-                // 1. Xác thực từ & lấy từ loại, phiên âm IPA qua Free Dictionary API
-                const dictRes = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`);
-                if (!dictRes.ok) {
-                    return { valid: false, networkError: false };
-                }
-                const dictData = await dictRes.json();
-                const entry = Array.isArray(dictData) ? dictData[0] : null;
-                if (!entry) return { valid: false, networkError: false };
+               // 1. Xác thực từ & lấy từ loại, phiên âm IPA (DictionaryAPI + dự phòng Datamuse)
+                let entry = null;
+                let posRaw = 'noun';
+                let ipa = '';
 
-                const posRaw = entry.meanings?.[0]?.partOfSpeech || 'noun';
-                let ipa = entry.phonetic || '';
-                if (!ipa && Array.isArray(entry.phonetics)) {
-                    const found = entry.phonetics.find(p => p.text);
-                    if (found) ipa = found.text;
-                }
+                try {
+                    const dictRes = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`);
+                    if (dictRes.ok) {
+                        const dictData = await dictRes.json();
+                        entry = Array.isArray(dictData) ? dictData[0] : null;
+                    }
+                } catch {}
 
+                if (entry) {
+                    posRaw = entry.meanings?.[0]?.partOfSpeech || 'noun';
+                    ipa = entry.phonetic || '';
+                    if (!ipa && Array.isArray(entry.phonetics)) {
+                        const found = entry.phonetics.find(p => p.text);
+                        if (found) ipa = found.text;
+                    }
+                } else {
+                    // Dự phòng Datamuse + Google Dịch cho các từ DictionaryAPI bị thiếu (october, monday, từ chia -ed/-ing...)
+                    const dmRes = await fetch(`https://api.datamuse.com/words?sp=${encodeURIComponent(word)}&md=p&max=5`);
+                    if (!dmRes.ok) return { valid: false, networkError: false };
+                    const dmData = await dmRes.json();
+                    const exact = Array.isArray(dmData)
+                        ? dmData.find(item => item.word?.toLowerCase() === word.toLowerCase())
+                        : null;
+                    if (!exact) return { valid: false, networkError: false };
+
+                    const checkTrans = await translateEnToVi(word);
+                    if (!checkTrans?.vi || checkTrans.vi.startsWith('Chưa rõ nghĩa')) {
+                        return { valid: false, networkError: false };
+                    }
+
+                    const tags = exact.tags || [];
+                    if (tags.includes('v')) posRaw = 'verb';
+                    else if (tags.includes('adj')) posRaw = 'adjective';
+                    else if (tags.includes('adv')) posRaw = 'adverb';
+                    else posRaw = 'noun';
+
+                    entry = { meanings: [] };
+                }
                // 2. Dịch nghĩa Tiếng Việt qua Google Dịch (dịch luôn định nghĩa nếu từ bị trùng như yoga/nick)
                 let vi = '';
                 try {
