@@ -1432,8 +1432,7 @@
                 el.wordInput.focus();
             }
         }
-
-   const TRANS_CACHE_KEY = 'wordchain_gg_trans_cache_v1';
+const TRANS_CACHE_KEY = 'wordchain_gg_trans_cache_v1';
         let transCache = {};
         try {
             transCache = JSON.parse(localStorage.getItem(TRANS_CACHE_KEY) || '{}');
@@ -1492,7 +1491,7 @@
                 }
             } catch (e) {}
 
-            // 2. Dự phòng MyMemory nếu Google Dịch tạm thời gián đoạn
+            // 2. Dự phòng MyMemory nếu Google Dịch gián đoạn
             if (!vi) {
                 try {
                     const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(w)}&langpair=en|vi`;
@@ -1505,7 +1504,7 @@
                 } catch (e) {}
             }
 
-            // 3. Lưu cache khi dịch thành công
+            // 3. Lưu cache để các lần sau hiện nhanh
             if (vi) {
                 const result = { vi, pos };
                 transCache[w] = result;
@@ -1515,6 +1514,7 @@
                 return result;
             }
 
+            // 4. Không trả ngược lại từ tiếng Anh gốc khi lỗi dịch
             return { vi: 'Chưa rõ nghĩa (kiểm tra GG Dịch)', pos };
         }
 
@@ -1550,7 +1550,7 @@
 
                 const chosen = apiWords[Math.floor(Math.random() * apiWords.length)];
 
-                let pos = 'n', hasDictPos = false, ipa = '', vi = 'Chưa rõ nghĩa (kiểm tra GG Dịch)';
+                let pos = 'n', ipa = '', vi = 'Chưa rõ nghĩa (kiểm tra GG Dịch)';
                 try {
                     const [dictRes, transInfo] = await Promise.all([
                         fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${chosen}`),
@@ -1561,203 +1561,11 @@
                         const entry = d[0];
                         ipa = entry?.phonetic || entry?.phonetics?.find(p => p.text)?.text || '';
                         const rawPos = entry?.meanings?.[0]?.partOfSpeech || '';
-                        if (rawPos) {
-                            pos = mapRawPos(rawPos);
-                            hasDictPos = true;
-                        }
+                        if (rawPos) pos = mapRawPos(rawPos);
                     }
                     if (transInfo?.vi) vi = transInfo.vi;
-                    if (!hasDictPos && transInfo?.pos) pos = transInfo.pos;
-                } catch (e) {}
-
-                if (state.isGameOver || state.requiredLetter !== reqLetter) return;
-                acceptWord({ word: chosen, pos, ipa, vi }, 'ai');
-            } catch (err) {
-                if (state.isGameOver || state.requiredLetter !== reqLetter) return;
-                endGame('Máy đã cạn từ! Bạn chiến thắng xuất sắc!', '🎉');
-            }
-        }const TRANS_CACHE_KEY = 'wordchain_gg_trans_cache_v1';
-        let transCache = {};
-        try {
-            transCache = JSON.parse(localStorage.getItem(TRANS_CACHE_KEY) || '{}');
-        } catch (e) {
-            transCache = {};
-        }
-
-        function getGoogleTranslateUrl(word) {
-            return `https://translate.google.com/?sl=en&tl=vi&text=${encodeURIComponent(word)}&op=translate`;
-        }
-
-        function mapRawPos(rawPos = '') {
-            const p = rawPos.toLowerCase();
-            if (p.includes('adverb')) return 'adv';
-            if (p.includes('adjective')) return 'adj';
-            if (p.includes('verb')) return 'v';
-            if (p.includes('noun')) return 'n';
-            return 'other';
-        }
-
-        function isBadTranslation(text, original) {
-            if (!text || typeof text !== 'string') return true;
-            const clean = text.trim();
-            if (!clean) return true;
-            if (clean.toLowerCase() === original.toLowerCase()) return true;
-            if (/mymemory|quota|warning|error|invalid/i.test(clean)) return true;
-            return false;
-        }
-
-        async function translateEnToVi(word) {
-            const w = word.toLowerCase().trim();
-            if (transCache[w]?.vi && !isBadTranslation(transCache[w].vi, w)) {
-                return transCache[w];
-            }
-
-            let vi = '';
-            let pos = '';
-
-            // 1. Ưu tiên Google Dịch
-            try {
-                const ggUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=vi&dt=t&dt=bd&q=${encodeURIComponent(w)}`;
-                const ggRes = await fetch(ggUrl);
-                if (ggRes.ok) {
-                    const data = await ggRes.json();
-                    if (Array.isArray(data?.[1]) && data[1].length > 0) {
-                        pos = mapRawPos(data[1][0]?.[0] || '');
-                        const meanings = (data[1][0]?.[1] || [])
-                            .filter(m => !isBadTranslation(m, w))
-                            .slice(0, 3);
-                        if (meanings.length > 0) vi = meanings.join(', ');
-                    }
-                    if (!vi && Array.isArray(data?.[0])) {
-                        const mainTrans = data[0].map(item => item?.[0] || '').join('').trim();
-                        if (!isBadTranslation(mainTrans, w)) vi = mainTrans;
-                    }
-                }
-            } catch (e) {}
-
-            // 2. Dự phòng MyMemory nếu Google Dịch tạm thời gián đoạn
-            if (!vi) {
-                try {
-                    const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(w)}&langpair=en|vi`;
-                    const mmRes = await fetch(mmUrl);
-                    if (mmRes.ok) {
-                        const t = await mmRes.json();
-                        const mmText = t?.responseData?.translatedText || '';
-                        if (!isBadTranslation(mmText, w)) vi = mmText.trim();
-                    }
-                } catch (e) {}
-            }
-
-            // 3. Lưu cache khi dịch thành công
-            if (vi) {
-                const result = { vi, pos };
-                transCache[w] = result;
-                try {
-                    localStorage.setItem(TRANS_CACHE_KEY, JSON.stringify(transCache));
-                } catch (e) {}
-                return result;
-            }
-
-            return { vi: 'Chưa rõ nghĩa (kiểm tra GG Dịch)', pos };
-        }
-
-        async function aiMakeMove() {
-            if (state.isGameOver) return;
-            const reqLetter = state.requiredLetter;
-            let candidates = (DICT_BY_LETTER[reqLetter] || []).filter(w => !state.usedWords.has(w));
-
-            // 1. Còn từ trong từ điển offline thì dùng ngay
-            if (candidates.length > 0) {
-                const tricky = new Set(['x', 'z', 'q', 'j', 'v', 'k', 'w', 'y']);
-                const hardW = candidates.filter(w => tricky.has(w[w.length - 1]) || w.length >= 6);
-                const pool = hardW.length ? hardW : candidates;
-                const chosen = pool[Math.floor(Math.random() * pool.length)];
-                acceptWord(OFFLINE_DICT.get(chosen), 'ai');
-                return;
-            }
-
-            // 2. Hết từ offline thì gọi Datamuse API + Google Dịch
-            try {
-                const res = await fetch(`https://api.datamuse.com/words?sp=${reqLetter}*&max=1000`);
-                const data = await res.json();
-                if (state.isGameOver || state.requiredLetter !== reqLetter) return;
-
-                const apiWords = data
-                    .map(item => item.word.toLowerCase())
-                    .filter(w => /^[a-z]{3,}$/.test(w) && w.startsWith(reqLetter) && !state.usedWords.has(w));
-
-                if (apiWords.length === 0) {
-                    endGame('Máy đã cạn từ! Bạn chiến thắng xuất sắc!', '🎉');
-                    return;
-                }
-
-                const chosen = apiWords[Math.floor(Math.random() * apiWords.length)];
-
-                let pos = 'n', hasDictPos = false, ipa = '', vi = 'Chưa rõ nghĩa (kiểm tra GG Dịch)';
-                try {
-                    const [dictRes, transInfo] = await Promise.all([
-                        fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${chosen}`),
-                        translateEnToVi(chosen)
-                    ]);
-                    if (dictRes.ok) {
-                        const d = await dictRes.json();
-                        const entry = d[0];
-                        ipa = entry?.phonetic || entry?.phonetics?.find(p => p.text)?.text || '';
-                        const rawPos = entry?.meanings?.[0]?.partOfSpeech || '';
-                        if (rawPos) {
-                            pos = mapRawPos(rawPos);
-                            hasDictPos = true;
-                        }
-                    }
-                    if (transInfo?.vi) vi = transInfo.vi;
-                    if (!hasDictPos && transInfo?.pos) pos = transInfo.pos;
-                } catch (e) {}
-
-                if (state.isGameOver || state.requiredLetter !== reqLetter) return;
-                acceptWord({ word: chosen, pos, ipa, vi }, 'ai');
-            } catch (err) {
-                if (state.isGameOver || state.requiredLetter !== reqLetter) return;
-                endGame('Máy đã cạn từ! Bạn chiến thắng xuất sắc!', '🎉');
-            }
-        }
-            // 2. Hết từ offline thì gọi Datamuse API (lấy tối đa 1.000 từ/chữ cái)
-            try {
-                const res = await fetch(`https://api.datamuse.com/words?sp=${reqLetter}*&max=1000`);
-                const data = await res.json();
-                if (state.isGameOver || state.requiredLetter !== reqLetter) return;
-
-                const apiWords = data
-                    .map(item => item.word.toLowerCase())
-                    .filter(w => /^[a-z]{3,}$/.test(w) && w.startsWith(reqLetter) && !state.usedWords.has(w));
-
-                if (apiWords.length === 0) {
-                    endGame('Máy đã cạn từ! Bạn chiến thắng xuất sắc!', '🎉');
-                    return;
-                }
-
-                const chosen = apiWords[Math.floor(Math.random() * apiWords.length)];
-
-                // Tra từ loại, phiên âm và dịch nghĩa tiếng Việt
-                let pos = 'n', ipa = '', vi = chosen;
-                try {
-                    const [dictRes, transRes] = await Promise.all([
-                        fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${chosen}`),
-                        fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(chosen)}&langpair=en|vi`)
-                    ]);
-                    if (dictRes.ok) {
-                        const d = await dictRes.json();
-                        const entry = d[0];
-                        ipa = entry?.phonetic || entry?.phonetics?.find(p => p.text)?.text || '';
-                        const rawPos = entry?.meanings?.[0]?.partOfSpeech || '';
-                        if (rawPos.includes('verb')) pos = 'v';
-                        else if (rawPos.includes('adjective')) pos = 'adj';
-                        else if (rawPos.includes('adverb')) pos = 'adv';
-                        else if (rawPos.includes('noun')) pos = 'n';
-                        else pos = 'other';
-                    }
-                    if (transRes.ok) {
-                        const t = await transRes.json();
-                        vi = t?.responseData?.translatedText || chosen;
+                    if ((!pos || pos === 'n' || pos === 'other') && transInfo?.pos) {
+                        pos = transInfo.pos;
                     }
                 } catch (e) {}
 
@@ -1776,6 +1584,7 @@
                 setFeedback('Không còn từ gợi ý nào trong từ điển offline!', 'error');
                 return;
             }
+
             const pick = OFFLINE_DICT.get(candidates[Math.floor(Math.random() * candidates.length)]);
             state.hintsLeft--;
             sound.playHint();
