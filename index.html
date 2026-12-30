@@ -1065,19 +1065,34 @@
                     if (found) ipa = found.text;
                 }
 
-                // 2. Dịch nghĩa Tiếng Việt qua MyMemory Translation API
+               // 2. Dịch nghĩa Tiếng Việt qua Google Dịch (dịch luôn định nghĩa nếu từ bị trùng như yoga/nick)
                 let vi = '';
                 try {
-                    const transRes = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(word)}&langpair=en|vi`);
-                    if (transRes.ok) {
-                        const transData = await transRes.json();
-                        const translated = transData?.responseData?.translatedText;
-                        if (translated && translated.toLowerCase() !== word.toLowerCase()) {
-                            vi = translated;
+                    const transInfo = await translateEnToVi(word);
+                    if (transInfo?.vi && !transInfo.vi.startsWith('Chưa rõ nghĩa')) {
+                        vi = transInfo.vi;
+                    }
+                    // Nếu dịch đơn từ vẫn bị trùng tiếng Anh, tự dịch câu định nghĩa sang tiếng Việt
+                    if (!vi) {
+                        const engDef = entry.meanings?.[0]?.definitions?.[0]?.definition || '';
+                        if (engDef) {
+                            const ggDefRes = await fetch(
+                                `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=vi&dt=t&q=${encodeURIComponent(engDef)}`
+                            );
+                            if (ggDefRes.ok) {
+                                const defData = await ggDefRes.json();
+                                const defVi = Array.isArray(defData?.[0])
+                                    ? defData[0].map(item => item?.[0] || '').join('').trim()
+                                    : '';
+                                if (defVi && defVi.toLowerCase() !== engDef.toLowerCase()) {
+                                    vi = defVi;
+                                }
+                            }
                         }
                     }
-                } catch {
-                    // Nếu lỗi dịch thì dự phòng nghĩa tiếng Anh ngắn
+                } catch {}
+                if (!vi) {
+                    vi = 'Chưa dịch được nghĩa tiếng Việt';
                 }
 
                 if (!vi) {
